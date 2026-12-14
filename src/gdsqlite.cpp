@@ -547,7 +547,11 @@ bool SQLite::create_table(const String &p_name, const Dictionary &p_table_dict) 
 		if (foreign_keys) {
 			if (column_dict.get("foreign_key", false)) {
 				const String foreign_key_definition = (const String &)(column_dict["foreign_key"]);
-				const Array foreign_key_elements = foreign_key_definition.split(".");
+				#ifdef GDEXTENSION
+					const Array foreign_key_elements = foreign_key_definition.split(".");
+				#else
+					const Vector<String> foreign_key_elements = foreign_key_definition.split(".");
+				#endif
 				if (foreign_key_elements.size() == 2) {
 					const String column_name = (const String &)(columns[i]);
 					const String foreign_key_table_name = (const String &)(foreign_key_elements[0]);
@@ -689,8 +693,12 @@ bool SQLite::insert_row(const String &p_name, const Dictionary &p_row_dict) {
 	value_strings.fill("?");
 
 	for (int i = 0; i < number_of_keys; ++i) {
-		key_strings[i] = (const String &)keys[i];
-    }
+		#ifdef GDEXTENSION
+			key_strings[i] = (const String &)keys[i];
+		#else
+			key_strings.set(i, (const String &)keys[i]);
+		#endif
+	}
 
 	/* Create SQL statement */
 	String query_string = vformat("INSERT INTO %s (%s) VALUES (%s);", p_name, String(", ").join(key_strings), String(", ").join(value_strings));
@@ -736,7 +744,11 @@ Array SQLite::select_rows(const String &p_name, const String &p_conditions, cons
 			ERR_PRINT("GDSQLite Error: All elements of the Array should be of type String");
 			return query_result;
 		}
-		key_strings[i] = (const String &)p_columns_array[i];
+		#ifdef GDEXTENSION
+			key_strings[i] = (const String &)p_columns_array[i];
+		#else
+			key_strings.set(i, (const String &)p_columns_array[i]);
+		#endif
 	}
 
 	String query_string;
@@ -764,7 +776,11 @@ bool SQLite::update_rows(const String &p_name, const String &p_conditions, const
 	key_strings.resize(number_of_keys);
 
 	for (int64_t i = 0; i < number_of_keys; i++) {
-		key_strings[i] = vformat("%s=?", (const String &)keys[i]);
+		#ifdef GDEXTENSION
+			key_strings[i] = vformat("%s=?", (const String &)keys[i]);
+		#else
+			key_strings.set(i, vformat("%s=?", (const String &)keys[i]));
+		#endif
 		param_bindings.append(values[i]);
 	}
 
@@ -950,7 +966,13 @@ bool SQLite::import_from_json(String import_path) {
 
 bool SQLite::export_to_json(String export_path) {
 	PackedByteArray json_buffer = export_to_buffer();
-	String json_string = json_buffer.get_string_from_utf8();
+	#ifdef GDEXTENSION
+		String json_string = json_buffer.get_string_from_utf8();
+	#else
+		String json_string = json_buffer.is_empty()
+			? String()
+			: String::utf8(reinterpret_cast<const char *>(json_buffer.ptr()), json_buffer.size());
+	#endif
 
 	/* Add .json to the import_path String if not present */
 	String ending = String(".json");
@@ -980,7 +1002,13 @@ bool SQLite::import_from_buffer(PackedByteArray json_buffer) {
 
 	Ref<JSON> json;
 	json.instantiate();
-	String json_string = json_buffer.get_string_from_utf8();
+	#ifdef GDEXTENSION
+		String json_string = json_buffer.get_string_from_utf8();
+	#else
+		String json_string = json_buffer.is_empty()
+			? String()
+			: String::utf8(reinterpret_cast<const char *>(json_buffer.ptr()), json_buffer.size());
+	#endif
 	Error error = json->parse(json_string);
 	if (error != Error::OK) {
 		/* Throw a parsing error */
